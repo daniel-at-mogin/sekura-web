@@ -10,6 +10,7 @@ interface ImageDropzoneProps {
   onChange: (file: File | null) => void;
   error?: string;
   disabled?: boolean;
+  existingImageUrl?: string | null;
 }
 
 const ACCEPTED_IMAGE_TYPES = {
@@ -24,6 +25,7 @@ export function ImageDropzone({
   onChange,
   error,
   disabled,
+  existingImageUrl,
 }: ImageDropzoneProps) {
   const previewUrl = useMemo(() => {
     if (!value) {
@@ -68,10 +70,10 @@ export function ImageDropzone({
       >
         <input {...getInputProps()} />
 
-        {previewUrl ? (
+        {previewUrl || existingImageUrl ? (
           <>
             <img
-              src={previewUrl}
+              src={previewUrl ?? existingImageUrl ?? ""}
               alt="Cover preview"
               className="h-44 w-full rounded-lg object-cover"
             />
@@ -79,10 +81,10 @@ export function ImageDropzone({
             <div className="mt-3 flex w-full items-center justify-between gap-3 rounded-lg border border-border bg-background/80 px-3 py-2 text-left">
               <div className="min-w-0">
                 <p className="truncate text-sm font-medium text-foreground">
-                  {value?.name}
+                  {value?.name ?? "Current cover image"}
                 </p>
                 <p className="text-xs text-muted-foreground">
-                  {(value?.size ?? 0 / 1024).toFixed(0)} KB
+                  {value ? `${(value.size / 1024).toFixed(0)} KB` : "Existing image"}
                 </p>
               </div>
 

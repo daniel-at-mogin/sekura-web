@@ -1,0 +1,101 @@
+body {
+    margin: 0;
+    padding: 0;
+    background-color: #fffbea;
+    overflow-x: hidden;
+}
+
+.contact-page {
+    position: fixed;
+    top: 0;
+    left: 0;
+    width: 100vw;
+    height: 100vh;
+    background-color: #fffbea;
+    background-image: 
+      radial-gradient(circle at 0% 0%, #dfc8ad 0%, #eadbc7 15%, transparent 35%),
+      radial-gradient(circle at 100% 100%, #dfc8ad 0%, #eadbc7 15%, transparent 35%);
+    overflow-x: hidden;
+}
+
+.contact-page nav {
+    position: relative;
+    z-index: 10;
+    width: 100%;
+    display: flex;
+    justify-content: center;
+}
+
+.contact-content {
+    position: relative;
+    z-index: 5;
+    width: 100%;
+    margin-top: 180px;
+    display: flex;
+    justify-content: center;
+    align-items: flex-start;
+    gap: 80px;
+}
+
+.contact-item {
+    width: 100px;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    text-align: center;
+    gap: 10px;
+}
+
+.contact-icon {
+    width: 34px;
+    height: 34px;
+    object-fit: contain;
+    margin-right: 20px;
+}
+
+.contact-item a {
+    margin: 0;
+    font-family: Arial, sans-serif;
+    font-size: 11px;
+    line-height: 1.4;
+    color: #171717;
+    white-space: nowrap;
+}
+
+.contact-item a:hover {
+    text-decoration: underline;
+}
+
+.contact-decoration-left,
+.contact-decoration-right {
+    position: absolute;
+    width: 180px;
+    height: 180px;
+    object-fit: contain;
+    z-index: 2;
+}
+
+.contact-decoration-right {
+    top: 35px;
+    right: -45px;
+}
+
+.contact-decoration-left {
+    left: -45px;
+    bottom: -50px;
+}
+
+.page-animation {
+    animation: pageFadeIn 0.8s ease-out;
+}
+
+@keyframes pageFadeIn {
+    from {
+        opacity: 0;
+        transform: translateY(25px);
+    }
+    to {
+        opacity: 1;
+        transform: translateY(0);
+    }
+}

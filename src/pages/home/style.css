@@ -1,0 +1,111 @@
+body {
+    margin: 0;
+    padding: 0;
+    background-color: #fffbea;
+    overflow-x: hidden;
+}
+
+.home-page {
+    position: fixed;
+    top: 0;
+    left: 0;
+    width: 100vw;
+    height: 100vh;
+    background-color: #fffbea;
+    background-image: 
+     radial-gradient(circle at 0% 0%, #dfc8ad 0%, #eadbc7 15%, transparent 35%),
+     radial-gradient(circle at 100% 100%, #dfc8ad 0%, #eadbc7 15%, transparent 35%);
+    
+    overflow-x: hidden;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+}
+
+.home-page nav {
+    position: relative;
+    z-index: 10;
+    width: 100%;
+    display: flex;
+    justify-content: center;
+}
+
+.home-logo {
+    width: 180px;
+    height: 180px;
+    margin-top: 150px;
+    display: flex;
+    justify-content: center;
+    align-items: center;
+    position: relative;
+    z-index: 5;
+}
+
+.home-logo img {
+    width: 250px;
+    height: 250px;
+    object-fit: contain;
+    display: block;
+}
+
+.home-content {
+    width: 50%;
+    margin-top: 30px;
+    text-align: center;
+    position: relative;
+    z-index: 5;
+}
+
+.home-content h1 {
+    margin: 0;
+    font-family: Georgia, "Times New Roman", serif;
+    font-size: 23px;
+    font-weight: 600;
+    letter-spacing: 3px;
+    color: #080808;
+}
+
+.home-content p {
+    margin:  0;
+    font-family: Arial, sans-serif;
+    font-size: 10px;
+    color: #111;
+}
+
+.home-content p strong {
+    font-weight: 800;
+    color: #000;
+}
+
+.home-content p:last-of-type {
+    margin-top: 50px;
+    font-size: 16px;
+}
+
+.home-content h1 + p {
+    margin-left: 250px;
+}
+
+.page-animation {
+    animation: none;
+    opacity: 1;
+    transform: none;
+}
+.home-decoration-left,
+.home-decoration-right {
+    position: absolute;
+    width: 180px;
+    height: 180px;
+    object-fit: contain;
+    z-index: 2;
+}
+
+.home-decoration-left {
+    left: -45px;
+    bottom: -50px;
+}
+
+.home-decoration-right {
+    top: 35px;
+    right: -45px;
+}

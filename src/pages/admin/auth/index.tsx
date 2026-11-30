@@ -9,6 +9,8 @@ import { Eye, EyeOff } from "lucide-react";
 import { useState } from "react";
 import { Controller, useForm, type SubmitHandler } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
+import { supabase } from "@/lib/utils";
+import { useNavigate, useLocation } from "react-router";
 import {
   Field,
   FieldError,
@@ -17,6 +19,11 @@ import {
 } from "@/components/ui/field";
 
 const AdminAuth = () => {
+  const navigate = useNavigate();
+const location = useLocation();
+
+const [loginError, setLoginError] = useState("");
+const [isSubmitting, setIsSubmitting] = useState(false);
   const form = useForm<LoginCredentialsValues>({
     resolver: zodResolver(LoginCredentials),
     defaultValues: {
@@ -25,8 +32,34 @@ const AdminAuth = () => {
     },
   });
 
-  const onSubmit: SubmitHandler<LoginCredentialsValues> = (data) =>
-    console.log(data);
+  const onSubmit: SubmitHandler<LoginCredentialsValues> = async (data) => {
+    setLoginError("");
+    setIsSubmitting(true);
+
+    const { data: auth, error } = await supabase.auth.signInWithPassword(data);
+
+    if (error) {
+      setLoginError(error.message);
+      setIsSubmitting(false);
+      return;
+    }
+    const { data: admin, error: adminError } = await supabase
+      .from("admin_users")
+      .select("user_id")
+      .eq("user_id", auth.user.id)
+      .maybeSingle();
+    
+    if (adminError || !admin) {
+      await supabase.auth.signOut();
+      setLoginError("Akun ini tidak memiliki akses admin.");
+      setIsSubmitting(false);
+      return;
+    }
+    navigate(location.state?.from?.pathname || "/admin/home", {
+    replace: true,
+  });
+  setIsSubmitting(false);
+};
 
   const [passwordVisible, setPasswordVisible] = useState<boolean>(false);
 
@@ -72,7 +105,7 @@ const AdminAuth = () => {
                         className="pr-10"
                       />
                       <Button
-                        type="button"
+                        type="submit"
                         variant="ghost"
                         size="icon-sm"
                         aria-label={
@@ -98,12 +131,24 @@ const AdminAuth = () => {
                 )}
               />
             </FieldGroup>
+
+            {loginError && (
+              <p className="text-sm text-destructive">
+                {loginError}
+              </p>
+            )}
+
           </form>
         </CardContent>
 
         <CardFooter className="flex-col gap-2">
-          <Button type="submit" className="w-full" form="form-admin-auth">
-            Login
+          <Button 
+            type="submit" 
+            className="w-full" 
+            form="form-admin-auth"
+            disabled={isSubmitting}
+          >
+            {isSubmitting ? "Memproses..." : "Login"}
           </Button>
         </CardFooter>
       </Card>

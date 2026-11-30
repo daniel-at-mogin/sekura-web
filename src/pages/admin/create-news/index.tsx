@@ -1,6 +1,7 @@
 import { zodResolver } from "@hookform/resolvers/zod";
 import { Controller, useForm } from "react-hook-form";
-import { useState } from "react";
+import { useEffect, useState } from "react";
+import { useNavigate, useParams } from "react-router";
 import type { JSONContent } from "@tiptap/core";
 
 import { Button } from "@/components/ui/button";
@@ -20,10 +21,12 @@ import {
   FieldLabel,
 } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
+import { FileText } from "lucide-react";
 import { ImageDropzone } from "@/components/image-upload/ImageDropzone";
 import { newsSchema, type NewsFormValues } from "@/schemas/news";
 import RichTextEditor from "@/components/rich-text-editor";
 import { NewsJsonPreview } from "./partials/json-preview";
+import { supabase } from "@/lib/utils";
 
 const emptyDocument: JSONContent = {
   type: "doc",
@@ -31,38 +34,168 @@ const emptyDocument: JSONContent = {
 };
 
 export function CreateNews() {
-  const form = useForm<NewsFormValues>({
-    resolver: zodResolver(newsSchema),
+
+const { id } = useParams();
+const navigate = useNavigate();
+const isEditMode = Boolean(id);
+
+const [existingImageUrl, setExistingImageUrl] = useState<string | null>(null);
+const [existingImagePath, setExistingImagePath] = useState<string | null>(null);
+const [existingDocumentPath, setExistingDocumentPath] = useState<string | null>(null);
+const [loadingNews, setLoadingNews] = useState(false);
+
+  const form = useForm<NewsFormValues>({          // MENGATUR NILAI AWAL FORM                                                   // Saat halaman dibuka, semua kolom dimulai dalam keadaan kosong.
+    resolver: zodResolver(newsSchema),            // Saat halaman dibuka, semua kolom dimulai dalam keadaan kosong.
     mode: "onTouched",
     defaultValues: {
       title: "",
       description: "",
       thumbnail: undefined,
+      document: undefined,
       content: emptyDocument,
     },
   });
+
+  useEffect(() => {
+    if (!id) return;
+
+     const fetchNews = async () => {
+      setLoadingNews(true);               // Bagian ini berfungsi saat halaman dibuka untuk mengedit.
+
+      const { data, error } = await supabase
+        .from("news")
+        .select("*")
+        .eq("id", Number(id))
+        .single();
+
+      if (error) {
+        alert("Failed to retrieve news: " + error.message);
+        setLoadingNews(false);
+        navigate("/admin/news");
+        return;
+      }
+
+      let parsedContent: JSONContent = emptyDocument;
+
+      try {
+        parsedContent =
+          typeof data.content === "string"
+          ? JSON.parse(data.content)
+          : data.content ?? emptyDocument;
+      } catch {
+        alert("The news content format is invalid.");
+        setLoadingNews(false);
+        navigate("/admin/news");
+        return;
+      }
+
+      form.reset({
+        title: data.title,
+        description: data.description ?? "",
+        thumbnail: undefined,
+        content: parsedContent,
+      });
+
+      setExistingImagePath(data.image_path);
+      setExistingDocumentPath(data.document_path);
+
+      if (data.image_path) {                    // MENGAMBIL URL GAMBAR DARI STORAGE
+        const imageUrl = supabase.storage
+          .from("news")
+          .getPublicUrl(`thumbnails/${data.image_path}`).data.publicUrl;
+        
+        setExistingImageUrl(imageUrl);
+      }
+      setLoadingNews(false);
+     };
+
+     fetchNews();
+  }, [id, form, navigate]);
 
   const [submittedData, setSubmittedData] = useState<Record<
     string,
     unknown
   > | null>(null);
 
-  const onSubmit = (data: NewsFormValues) => {
-    const output = {
+  const onSubmit = async (data: NewsFormValues) => {
+    const { data: sessionData } = await supabase.auth.getSession();
+    const user = sessionData.session?.user;
+
+    console.log("User login:", user?.id);
+    console.log("Email login:", user?.email);
+
+    const { data: isAdmin, error: adminError } = await supabase.rpc("is_admin");
+    console.log("Admin review results:", isAdmin);
+    console.log("Admin check error:", adminError);
+    
+    let imagePath: string | null = existingImagePath;
+
+    if (data.thumbnail) {
+      const fileName = `${Date.now()}-${data.thumbnail.name}`;
+
+      const { error: uploadError } = await supabase.storage
+      .from("news")
+      .upload(`thumbnails/${fileName}`, data.thumbnail, {
+        upsert: false,
+      });
+
+      if (uploadError) {
+        alert("Failed to upload thumbnail: " + uploadError.message);
+        return;
+      }
+      imagePath = fileName;
+    }
+
+    let documentPath: string | null = existingDocumentPath;
+
+    if (data.document) {             // UPLOAD PDF KE STORAGE
+      const documentFileName = `${Date.now()}-${data.document.name}`;
+      const { error: documentError } = await supabase.storage
+        .from("news")
+        .upload(`documents/${documentFileName}`, data.document, {
+          upsert: false,
+        });
+
+      if (documentError) {
+        alert("Failed to upload PDF: " + documentError.message);
+        return;
+      }
+      documentPath = `documents/${documentFileName}`;
+    }
+
+
+    const newsData = {        // MENYIMPAN DATA BERITA KE DATABASE
       title: data.title,
       description: data.description,
-      thumbnail: data.thumbnail
-        ? {
-            name: data.thumbnail.name,
-            type: data.thumbnail.type,
-            size: data.thumbnail.size,
-            lastModified: data.thumbnail.lastModified,
-          }
-        : null,
-      content: data.content,
+      image_path: imagePath,
+      document_path: documentPath,
+      content: JSON.stringify(data.content),
+      status: "published",
     };
 
-    setSubmittedData(output);
+    const { error } = isEditMode
+      ? await supabase
+      .from("news")
+      .update(newsData)
+      .eq("id", Number(id))
+      : await supabase
+      .from("news")
+      .insert(newsData);
+
+    if (error) {
+      alert("Failed to save: " + error.message);
+      return;
+    }
+
+    setSubmittedData({
+      title: data.title,
+      description: data.description,
+      thumbnail: data.thumbnail?.name ?? null,
+      content: data.content,
+    });
+
+    alert("News successfully saved");
+    form.reset();
   };
 
   const resetForm = () => {
@@ -74,7 +207,7 @@ export function CreateNews() {
     <div className="space-y-6">
       <Card>
         <CardHeader>
-          <CardTitle>Create News Article</CardTitle>
+          <CardTitle>{isEditMode ? "Edit News Article" : "Create News Article"}</CardTitle>
           <CardDescription>
             Publish a new story with a cover image and rich content.
           </CardDescription>
@@ -144,6 +277,7 @@ export function CreateNews() {
                       value={field.value ?? null}
                       onChange={field.onChange}
                       error={fieldState.error?.message}
+                      existingImageUrl={existingImageUrl}
                     />
                     <FieldDescription>
                       Accepted formats: JPG, PNG, WEBP, GIF. Maximum size: 5 MB.
@@ -153,6 +287,50 @@ export function CreateNews() {
                     )}
                   </Field>
                 )}
+              />
+
+              <Controller 
+                  name="document"
+                  control={form.control}
+                  render={({ field, fieldState }) => (
+                    <Field data-invalid={fieldState.invalid}>
+                      <FieldLabel>Document PDF</FieldLabel>
+                      
+                      <div className="flex min-h-56 flex-col items-center justify-center rounded-xl border border-dashed border-input bg-muted/20 p-4 hover:border-primary">
+                        <FileText className="mb-3 size-10 text-muted-foreground" />
+
+                        <label className="flex w-full cursor-pointer flex-col items-center">
+                          <span className="text-sm font-medium text-foreground">
+                            Upload PDF Document
+                          </span>
+
+                          <span className="mt-1 text-xs text-muted-foreground">
+                            PDF · Maximum 10 MB 
+                          </span>
+
+                          <span className="mt-3 rounded-md border px-4 py-2 text-sm">
+                            {field.value?.name ?? "Pilih File PDF"}
+                          </span>
+
+                          <input 
+                            type="file"
+                            accept="application/pdf"
+                            className="hidden"
+                            onChange={(event) =>
+                              field.onChange(event.target.files?.[0] ?? undefined)
+                            }
+                          />
+                        </label>
+                      </div>
+
+                      <FieldDescription>
+                        Upload a PDF document, maximum 10 MB.
+                      </FieldDescription>
+                      {fieldState.invalid && (
+                        <FieldError errors={[fieldState.error]} />
+                      )}
+                    </Field>
+                  )}
               />
 
               <Controller
@@ -186,8 +364,12 @@ export function CreateNews() {
           <Button type="button" variant="outline" onClick={resetForm}>
             Reset
           </Button>
-          <Button type="submit" form="news-form">
-            Publish Article
+          <Button
+            type="submit"
+            form="news-form"
+            disabled={loadingNews}
+          >
+            {loadingNews ? "Loading..." : "Publish Article"}
           </Button>
         </CardFooter>
       </Card>

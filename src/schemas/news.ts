@@ -68,7 +68,8 @@ const thumbnailSchema = z
   })
   .refine((file) => file.size <= MAX_FILE_SIZE, {
     message: "Cover image must be 5 MB or smaller.",
-  });
+  })
+  .optional();
 
 export const newsSchema = z.object({
   title: z
@@ -82,7 +83,24 @@ export const newsSchema = z.object({
     .min(10, "Description must be at least 10 characters long.")
     .max(500, "Description must be 500 characters or fewer."),
   thumbnail: thumbnailSchema,
-  content: contentSchema,
+  
+
+document: z
+   .custom<File | undefined>(
+    (value) => value === undefined || value instanceof File,
+    { message: "The file must be in PDF format." }
+   )
+   .refine(
+    (file) => !file || file.type === "application/pdf",
+    { message: "Only PDF files are allowed." }
+   )
+   .refine(
+    (file) => !file || file.size <= 10 * 1024 * 1024,
+    { message: "Maximum PDF size is 10 MB." }
+   )
+   .optional(),
+
+   content: contentSchema,
 });
 
 export type NewsFormValues = z.infer<typeof newsSchema>;
