@@ -9,8 +9,7 @@ import { Eye, EyeOff } from "lucide-react";
 import { useState } from "react";
 import { Controller, useForm, type SubmitHandler } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
-import { supabase } from "@/lib/utils";
-import { useNavigate, useLocation } from "react-router";
+import { useAuth } from "@/contexts/AuthContext";
 import {
   Field,
   FieldError,
@@ -19,11 +18,9 @@ import {
 } from "@/components/ui/field";
 
 const AdminAuth = () => {
-  const navigate = useNavigate();
-const location = useLocation();
+  const { signIn } = useAuth();
+  const [loginError, setLoginError] = useState("");
 
-const [loginError, setLoginError] = useState("");
-const [isSubmitting, setIsSubmitting] = useState(false);
   const form = useForm<LoginCredentialsValues>({
     resolver: zodResolver(LoginCredentials),
     defaultValues: {
@@ -31,35 +28,19 @@ const [isSubmitting, setIsSubmitting] = useState(false);
       password: "",
     },
   });
+  const { isSubmitting } = form.formState;
 
-  const onSubmit: SubmitHandler<LoginCredentialsValues> = async (data) => {
+  // On success there's nothing to do here: GuestOnly sees the admin session
+  // and redirects to the page the user wanted (or /admin/home).
+  const onSubmit: SubmitHandler<LoginCredentialsValues> = async ({
+    email,
+    password,
+  }) => {
     setLoginError("");
-    setIsSubmitting(true);
 
-    const { data: auth, error } = await supabase.auth.signInWithPassword(data);
-
-    if (error) {
-      setLoginError(error.message);
-      setIsSubmitting(false);
-      return;
-    }
-    const { data: admin, error: adminError } = await supabase
-      .from("admin_users")
-      .select("user_id")
-      .eq("user_id", auth.user.id)
-      .maybeSingle();
-    
-    if (adminError || !admin) {
-      await supabase.auth.signOut();
-      setLoginError("Akun ini tidak memiliki akses admin.");
-      setIsSubmitting(false);
-      return;
-    }
-    navigate(location.state?.from?.pathname || "/admin/home", {
-    replace: true,
-  });
-  setIsSubmitting(false);
-};
+    const { error } = await signIn(email, password);
+    if (error) setLoginError(error);
+  };
 
   const [passwordVisible, setPasswordVisible] = useState<boolean>(false);
 
@@ -105,7 +86,7 @@ const [isSubmitting, setIsSubmitting] = useState(false);
                         className="pr-10"
                       />
                       <Button
-                        type="submit"
+                        type="button"
                         variant="ghost"
                         size="icon-sm"
                         aria-label={
@@ -148,7 +129,7 @@ const [isSubmitting, setIsSubmitting] = useState(false);
             form="form-admin-auth"
             disabled={isSubmitting}
           >
-            {isSubmitting ? "Memproses..." : "Login"}
+            {isSubmitting ? "Signing in…" : "Login"}
           </Button>
         </CardFooter>
       </Card>
