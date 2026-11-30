@@ -15,7 +15,9 @@ import {
   Quote,
 } from "lucide-react";
 
+import { Spinner } from "@/components/ui/spinner";
 import { cn } from "@/lib/utils";
+import { ACCEPTED_IMAGE_TYPES } from "@/schemas/news";
 import { LinkPopover } from "./link-popover";
 
 const btn = (active: boolean) =>
@@ -26,7 +28,15 @@ const btn = (active: boolean) =>
       : "text-muted-foreground",
   );
 
-export function Toolbar({ editor }: { editor: TiptapEditor | null }) {
+type ToolbarProps = {
+  editor: TiptapEditor | null;
+  /** Receives the picked image files. Without it, the image button is hidden. */
+  onPickImages?: (files: File[]) => void;
+  /** True while an image upload is running. */
+  uploading?: boolean;
+};
+
+export function Toolbar({ editor, onPickImages, uploading = false }: ToolbarProps) {
   const [, setTick] = useState(0);
 
   useEffect(() => {
@@ -44,25 +54,16 @@ export function Toolbar({ editor }: { editor: TiptapEditor | null }) {
 
   if (!editor) return null;
 
-  const addImage = () => {
+  const pickImages = () => {
+    if (!onPickImages) return;
+
     const input = document.createElement("input");
     input.type = "file";
-    input.accept = "image/*";
+    input.accept = ACCEPTED_IMAGE_TYPES.join(",");
+    input.multiple = true;
     input.onchange = () => {
-      const file = input.files?.[0];
-      if (!file) return;
-
-      const reader = new FileReader();
-      reader.onload = () => {
-        if (typeof reader.result === "string") {
-          editor
-            .chain()
-            .focus()
-            .setImage({ src: reader.result, alt: file.name })
-            .run();
-        }
-      };
-      reader.readAsDataURL(file);
+      const files = Array.from(input.files ?? []);
+      if (files.length) onPickImages(files);
     };
     input.click();
   };
@@ -180,15 +181,22 @@ export function Toolbar({ editor }: { editor: TiptapEditor | null }) {
       >
         <ListTodo className="h-4 w-4" />
       </button>
-      <button
-        type="button"
-        className={btn(editor.isActive("image"))}
-        onClick={addImage}
-        title="Insert image"
-        aria-label="Insert image"
-      >
-        <ImagePlus className="h-4 w-4" />
-      </button>
+      {onPickImages && (
+        <button
+          type="button"
+          className={btn(editor.isActive("image"))}
+          onClick={pickImages}
+          disabled={uploading}
+          title={uploading ? "Uploading image…" : "Insert image"}
+          aria-label={uploading ? "Uploading image" : "Insert image"}
+        >
+          {uploading ? (
+            <Spinner className="h-4 w-4" />
+          ) : (
+            <ImagePlus className="h-4 w-4" />
+          )}
+        </button>
+      )}
       <button
         type="button"
         className={btn(editor.isActive("blockquote"))}
