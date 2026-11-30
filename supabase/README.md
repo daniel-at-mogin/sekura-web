@@ -20,6 +20,24 @@ Public sign-up is turned off, so every admin account is created by hand.
 
 4. Log in at http://localhost:5173/admin/auth.
 
+## Before running these migrations on an existing (hosted) database
+
+> ⚠️ `20261130090000_admin_access_and_news_storage.sql` **drops and recreates `public.news`**. The old table's id type can't be converted, so every existing article would be deleted.
+
+If the hosted project already has articles:
+
+1. Back up the table first: Dashboard → Table Editor → `news` → Export to CSV, or run `pg_dump`.
+2. Check the existing rules, so you can compare before and after:
+
+   ```sql
+   select schemaname, tablename, policyname, cmd, qual, with_check
+   from pg_policies
+   where schemaname in ('public', 'storage');
+   ```
+
+3. Run `supabase db push` only after reviewing the migrations. `20261130120000_remove_legacy_policies.sql` removes leftover permissive policies on `admin_users` and on the `news` bucket, so only the admin-only rules apply.
+4. Re-import the articles, then run the query from step 2 again.
+
 ## Create an admin (hosted project)
 
 Follow the same steps in the Supabase Dashboard. Also go to **Authentication → Sign In / Providers → Email** and turn off **Allow new users to sign up**. `config.toml` only controls the local stack.

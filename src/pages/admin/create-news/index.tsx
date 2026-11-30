@@ -207,10 +207,32 @@ const uploadEditorImage = (file: File) => uploadContentImage(file, contentFolder
     });
 
     alert("News successfully saved");
-    form.reset();
-    remountEditor();
-    // The next article written on this page gets its own image folder.
-    if (!isEditMode) setContentFolder(crypto.randomUUID());
+
+    if (isEditMode) {
+      // Keep showing what was just saved. A plain form.reset() would go back to
+      // the values loaded before this edit (they are the form's defaults).
+      // The editor already shows this content, so it isn't remounted.
+      form.reset({
+        title: data.title,
+        description: data.description,
+        thumbnail: undefined,
+        document: undefined,
+        content: data.content,
+      });
+      setExistingImagePath(imagePath);
+      setExistingDocumentPath(documentPath);
+      if (imagePath) {
+        setExistingImageUrl(
+          supabase.storage.from("news").getPublicUrl(`thumbnails/${imagePath}`)
+            .data.publicUrl,
+        );
+      }
+    } else {
+      // New article: clear the form, and give the next article its own image folder.
+      form.reset();
+      remountEditor();
+      setContentFolder(crypto.randomUUID());
+    }
   };
 
   const resetForm = () => {

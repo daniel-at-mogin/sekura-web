@@ -102,7 +102,10 @@ const RichTextEditor = ({
       transformPastedHTML: stripBase64Images,
       handlePaste: (_view, event) => {
         const files = Array.from(event.clipboardData?.files ?? []);
-        if (!files.length) return false;
+        // Word/Excel/OneNote put a picture of the selection next to the text.
+        // If there is text, paste the text (base64 images are stripped above).
+        const text = event.clipboardData?.getData("text/plain").trim();
+        if (!files.length || text) return false;
 
         insertFilesRef.current(files);
         return true;

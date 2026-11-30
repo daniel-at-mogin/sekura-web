@@ -33,15 +33,26 @@ export function collectImageSrcs(
 
 /**
  * Turns a public storage URL back into its path inside the bucket.
- * Returns null for base64 images and URLs from anywhere else.
+ * Only the "/storage/v1/object/public/<bucket>/" part is matched, so the
+ * origin (localhost vs 127.0.0.1, trailing slash, custom domain) doesn't matter.
+ * Returns null for base64 images, other buckets and URLs from anywhere else.
  */
 export function storagePathFromPublicUrl(
   url: string,
-  publicBase: string,
+  bucket = "news",
 ): string | null {
-  if (!url.startsWith(publicBase)) return null;
+  if (url.startsWith("data:")) return null;
 
-  return decodeURIComponent(url.slice(publicBase.length));
+  const marker = `/storage/v1/object/public/${bucket}/`;
+  const at = url.indexOf(marker);
+  if (at === -1) return null;
+
+  const path = url.slice(at + marker.length).split(/[?#]/)[0];
+  try {
+    return decodeURIComponent(path);
+  } catch {
+    return path;
+  }
 }
 
 /** A storage-safe file name: lower case, only a-z 0-9 . - and at most 80 chars. */

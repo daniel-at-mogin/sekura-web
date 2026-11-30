@@ -13,9 +13,6 @@ import { supabase } from "./utils";
 
 const BUCKET = "news";
 
-/** Start of every public URL in the news bucket. */
-export const NEWS_PUBLIC_BASE = `${import.meta.env.VITE_SUPABASE_URL}/storage/v1/object/public/${BUCKET}/`;
-
 const contentDir = (folder: string) => `content/${folder}`;
 
 /**
@@ -72,14 +69,20 @@ export async function removeUnusedContentImages(
   folder: string,
   doc: JSONContent,
 ): Promise<void> {
-  const used = new Set(
-    collectImageSrcs(doc).map((src) =>
-      storagePathFromPublicUrl(src, NEWS_PUBLIC_BASE),
-    ),
-  );
+  const srcs = collectImageSrcs(doc);
+  const used = new Set(srcs.map((src) => storagePathFromPublicUrl(src, BUCKET)));
   const files = await listContentFolder(folder);
+  const unused = files.filter((path) => !used.has(path));
 
-  await removePaths(files.filter((path) => !used.has(path)));
+  // Safety stop: the content clearly points into this folder, yet none of its
+  // files would be kept. That means URL matching went wrong, so delete nothing.
+  const pointsIntoFolder = srcs.some((src) => src.includes(`${contentDir(folder)}/`));
+  if (pointsIntoFolder && files.length > 0 && unused.length === files.length) {
+    console.warn("Skipped editor image cleanup: no stored image matched the content.");
+    return;
+  }
+
+  await removePaths(unused);
 }
 
 /** Deletes every image in the article's folder. Never throws. */

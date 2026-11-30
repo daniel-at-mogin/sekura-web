@@ -34,14 +34,35 @@ test("collectImageSrcs handles empty", () => {
 });
 
 test("storagePathFromPublicUrl strips base", () => {
-  expect(storagePathFromPublicUrl(base + "content/abc/1-a%20b.png", base)).toBe(
+  expect(storagePathFromPublicUrl(base + "content/abc/1-a%20b.png")).toBe(
     "content/abc/1-a b.png",
   );
 });
 
 test("storagePathFromPublicUrl ignores base64 and external", () => {
-  expect(storagePathFromPublicUrl("data:image/png;base64,AAA", base)).toBeNull();
-  expect(storagePathFromPublicUrl("https://example.com/x.png", base)).toBeNull();
+  expect(storagePathFromPublicUrl("data:image/png;base64,AAA")).toBeNull();
+  expect(storagePathFromPublicUrl("https://example.com/x.png")).toBeNull();
+});
+
+// Review C2: the origin in saved URLs may not match today's VITE_SUPABASE_URL
+// (trailing slash, localhost vs 127.0.0.1, a custom domain added later).
+test("storagePathFromPublicUrl ignores the origin", () => {
+  const path = "content/abc/1-a.png";
+  expect(
+    storagePathFromPublicUrl(`http://localhost:54321/storage/v1/object/public/news/${path}`),
+  ).toBe(path);
+  expect(
+    storagePathFromPublicUrl(`https://x.supabase.co//storage/v1/object/public/news/${path}`),
+  ).toBe(path);
+  expect(
+    storagePathFromPublicUrl(`https://cdn.example.com/storage/v1/object/public/news/${path}?v=2`),
+  ).toBe(path);
+});
+
+test("storagePathFromPublicUrl ignores other buckets", () => {
+  expect(
+    storagePathFromPublicUrl("http://127.0.0.1:54321/storage/v1/object/public/other/content/abc/1.png"),
+  ).toBeNull();
 });
 
 test("validateImageFile rejects pdf", () => {
