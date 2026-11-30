@@ -4,9 +4,11 @@ import { Separator } from "@base-ui/react";
 import { cn } from "cn";
 import { PanelLeft } from "lucide-react";
 import LightDark from "../light-dark";
+import { useAuth } from "@/contexts/AuthContext";
 
 const Header = () => {
   const { toggleSidebar } = useSidebar();
+  const { user } = useAuth();
 
   return (
     <>
@@ -43,6 +45,13 @@ const Header = () => {
             <div className="flex sm:gap-1 gap-0 items-center">
               {/* Theme Toggle */}
               <LightDark />
+
+              {/* Signed-in admin (logout lives in the sidebar) */}
+              {user?.email && (
+                <span className="ml-2 hidden text-sm text-muted-foreground sm:inline">
+                  {user.email}
+                </span>
+              )}
 
               {/* Notifications Dropdown */}
               {/* <Notifications className="sm:block hidden" /> */}
