@@ -12,6 +12,7 @@ import { Plus, SearchIcon, Pencil, Trash2, FileText } from "lucide-react";
 import { useEffect, useMemo, useState } from "react";
 import { Link, useNavigate } from "react-router";
 import { supabase } from "@/lib/utils";
+import { removeContentFolder } from "@/lib/news-images";
 
 type NewsItem = {
   id: number;
@@ -20,6 +21,7 @@ type NewsItem = {
   description: string | null;
   image_path: string | null;
   document_path: string | null;
+  content_folder: string | null;
 };
 
 const getContentText = (content: any): string => {
@@ -56,18 +58,7 @@ const AdminNews = () => {
 
       setDeleting(true);
 
-      if (selectedNews.image_path) {
-        const { error: storageError } = await supabase.storage
-          .from("news")
-          .remove([`thumbnails/${selectedNews.image_path}`]);
-
-          if (storageError) {
-            alert("Failed to delete thumbnail: " + storageError.message);
-            setDeleting(false);
-            return;
-          }
-      }
-
+      // Delete the row first: if that fails, the article still has all its files.
       const { error } = await supabase
       .from("news")
       .delete()
@@ -77,6 +68,25 @@ const AdminNews = () => {
         alert("Failed to delete news: " + error.message);
         setDeleting(false);
         return;
+      }
+
+      // Then remove its files (thumbnail, PDF, editor images). Failures are only
+      // logged: the article is already gone and leftovers are harmless.
+      const files = [
+        selectedNews.image_path && `thumbnails/${selectedNews.image_path}`,
+        selectedNews.document_path,
+      ].filter((path): path is string => Boolean(path));
+
+      if (files.length) {
+        const { error: storageError } = await supabase.storage
+          .from("news")
+          .remove(files);
+        if (storageError) {
+          console.error("Failed to delete news files:", storageError.message);
+        }
+      }
+      if (selectedNews.content_folder) {
+        await removeContentFolder(selectedNews.content_folder);
       }
 
       setnews((currentNews) => 
@@ -113,7 +123,7 @@ const AdminNews = () => {
     const fetchNews = async () => {
       const { data, error } = await supabase
       .from("news")
-      .select("id, title, description, image_path, document_path, content")
+      .select("id, title, description, image_path, document_path, content, content_folder")
       .order("created_at", {ascending: false});
 
       if (error) {
@@ -216,7 +226,8 @@ const AdminNews = () => {
                     <div
                       key={item.id}
                       onClick={() => handleShowDetail(item.id)}
-                      className="flex items-center gap-4 rounded-lg border p-4"
+                      aria-busy={loadingDetail}
+                      className={`flex items-center gap-4 rounded-lg border p-4 ${loadingDetail ? "cursor-wait opacity-70" : "cursor-pointer"}`}
                     >
                       {imageUrl && (
                         <img  src={imageUrl} alt={item.title} className="h-20 w-24 rounded-md object-cover" />

@@ -1,14 +1,15 @@
 import type { JSONContent } from "@tiptap/core";
 import { z } from "zod";
 
-const ACCEPTED_IMAGE_TYPES = [
+// Shared by the cover image field and images inserted in the rich text editor.
+export const ACCEPTED_IMAGE_TYPES = [
   "image/jpeg",
   "image/png",
   "image/webp",
   "image/gif",
 ];
 
-const MAX_FILE_SIZE = 5 * 1024 * 1024;
+export const MAX_FILE_SIZE = 5 * 1024 * 1024;
 
 const hasMeaningfulText = (node: JSONContent | undefined): boolean => {
   if (!node || typeof node !== "object") {

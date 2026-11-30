@@ -1,6 +1,6 @@
 import React from "react";
 import { LogOut } from "lucide-react";
-import { useNavigate } from "react-router";
+import { useAuth } from "@/contexts/AuthContext";
 import {
   AlertDialog,
   AlertDialogAction,
@@ -25,10 +25,11 @@ import NavCollapse from "./nav-collapse";
 import FullLogo from "./logos";
 
 const SidebarLayout = ({ ...props }: React.ComponentProps<typeof Sidebar>) => {
-  const navigate = useNavigate();
+  const { signOut } = useAuth();
 
+  // Ends the Supabase session; RequireAdmin then redirects to /admin/auth.
   const handleLogout = () => {
-    navigate("/admin/auth");
+    void signOut();
   };
 
   return (

@@ -1,4 +1,3 @@
-
 import {
   createContext,
   useContext,
@@ -6,65 +5,133 @@ import {
   useState,
   type ReactNode,
 } from "react";
-
 import type { Session, User } from "@supabase/supabase-js";
-import { supabase } from "../lib/utils";
+
+import { fetchIsAdmin, NOT_ADMIN_MESSAGE } from "@/lib/auth";
+import { supabase } from "@/lib/utils";
+
+/**
+ * - "loading": we don't know yet (first page load, or a new user's admin check is running)
+ * - "signed-out": no session (non-admins are signed out automatically)
+ * - "admin": signed in and public.is_admin() returned true
+ */
+export type AuthStatus = "loading" | "signed-out" | "admin";
 
 interface AuthContextType {
-  user: User | null;
   session: Session | null;
-  loading: boolean;
+  user: User | null;
+  status: AuthStatus;
+  /** Becomes true the first time status is known, and never goes back to false. */
+  initialized: boolean;
+  signIn: (email: string, password: string) => Promise<{ error: string | null }>;
+  signOut: () => Promise<void>;
 }
 
-const AuthContext = createContext<AuthContextType | undefined>(
-  undefined
-);
+/** The admin check result, remembered per user id. */
+type AdminCheck = { userId: string; isAdmin: boolean };
+
+const AuthContext = createContext<AuthContextType | undefined>(undefined);
 
 export function AuthProvider({ children }: { children: ReactNode }) {
-  const [user, setUser] = useState<User | null>(null);
   const [session, setSession] = useState<Session | null>(null);
-  const [loading, setLoading] = useState(true);
+  const [sessionLoaded, setSessionLoaded] = useState(false);
+  const [adminCheck, setAdminCheck] = useState<AdminCheck | null>(null);
+  const [initialized, setInitialized] = useState(false);
 
+  // 1. Keep the session in sync with Supabase.
+  //    Don't await other Supabase calls inside onAuthStateChange (it can deadlock);
+  //    the admin check happens in the effect below instead.
   useEffect(() => {
-    let mounted = true;
+    let active = true;
 
-    const initializeAuth = async () => {
-      const { data, error } = await supabase.auth.getSession();
-
-      if (!mounted) return;
-
-      if (error) {
-        console.error("Gagal mengambil session:", error.message);
-      }
-
+    supabase.auth.getSession().then(({ data, error }) => {
+      if (!active) return;
+      if (error) console.error("Failed to read session:", error.message);
       setSession(data.session);
-      setUser(data.session?.user ?? null);
-      setLoading(false);
-    };
-
-    initializeAuth();
+      setSessionLoaded(true);
+    });
 
     const {
       data: { subscription },
-    } = supabase.auth.onAuthStateChange((_event, session) => {
-      setSession(session);
-      setUser(session?.user ?? null);
-      setLoading(false);
+    } = supabase.auth.onAuthStateChange((_event, nextSession) => {
+      setSession(nextSession);
+      setSessionLoaded(true);
     });
 
     return () => {
-      mounted = false;
+      active = false;
       subscription.unsubscribe();
     };
   }, []);
 
+  const user = session?.user ?? null;
+  const userId = user?.id ?? null;
+  const checkedUserId = adminCheck?.userId ?? null;
+
+  // 2. Check admin status once per user id. Token refreshes keep the same id,
+  //    so they don't trigger a new check (and admin pages don't unmount).
+  useEffect(() => {
+    if (!userId || checkedUserId === userId) return;
+
+    let active = true;
+
+    fetchIsAdmin().then((isAdmin) => {
+      if (!active) return;
+      setAdminCheck({ userId, isAdmin });
+      // Only admins may keep a session in this app.
+      if (!isAdmin) void supabase.auth.signOut();
+    });
+
+    return () => {
+      active = false;
+    };
+  }, [userId, checkedUserId]);
+
+  let status: AuthStatus;
+  if (!sessionLoaded) status = "loading";
+  else if (!userId) status = "signed-out";
+  else if (checkedUserId !== userId) status = "loading";
+  else status = adminCheck?.isAdmin ? "admin" : "signed-out";
+
+  if (status !== "loading" && !initialized) {
+    setInitialized(true);
+  }
+
+  const signIn: AuthContextType["signIn"] = async (email, password) => {
+    const { data, error } = await supabase.auth.signInWithPassword({
+      email,
+      password,
+    });
+
+    if (error) return { error: error.message };
+
+    const isAdmin = await fetchIsAdmin();
+    setAdminCheck({ userId: data.user.id, isAdmin });
+
+    if (!isAdmin) {
+      await supabase.auth.signOut();
+      return { error: NOT_ADMIN_MESSAGE };
+    }
+
+    return { error: null };
+  };
+
+  const signOut = async () => {
+    const { error } = await supabase.auth.signOut();
+    if (error) console.error("Failed to sign out:", error.message);
+    setAdminCheck(null);
+  };
+
   return (
-    <AuthContext.Provider value={{ user, session, loading }}>
+    <AuthContext.Provider
+      value={{ session, user, status, initialized, signIn, signOut }}
+    >
       {children}
     </AuthContext.Provider>
   );
 }
 
+// eslint-disable-next-line react-refresh/only-export-components
 export function useAuth() {
   const context = useContext(AuthContext);
 
