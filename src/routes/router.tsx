@@ -1,8 +1,7 @@
 import Loadable from "@/layouts/partials/loadable";
-import { lazy, useEffect, useState } from "react";
-import { createBrowserRouter, type RouteObject, Navigate, Outlet, useLocation, } from "react-router";
-import { useAuth } from "../contexts/AuthContext";
-import { supabase } from "../lib/utils";
+import { lazy } from "react";
+import { createBrowserRouter, Navigate, type RouteObject } from "react-router";
+import { GuestOnly, RequireAdmin } from "./guards";
 
 // Layouts
 const AuthLayout = Loadable(lazy(() => import("../layouts/auth-layout")));
@@ -26,66 +25,7 @@ const AdminCreateNews = Loadable(
 // Authentication
 const Login = Loadable(lazy(() => import("../pages/admin/auth")));
 
-function AdminGuard() {
-  const { user, loading } = useAuth();
-  const location = useLocation();
-
-  const [isAdmin, setIsAdmin] = useState(false);
-  const [checking, setChecking] = useState(true);
-
-  useEffect(() => {
-    let active = true;
-
-    async function  checkAdmin() {
-      if (!user) {
-        setIsAdmin(false);
-        setChecking(false);
-        return;
-    }
-
-    const { data, error } = await supabase
-        .from("admin_users")
-        .select("user_id")
-        .eq("user_id", user.id)
-        .maybeSingle();
-      
-      if (!active) return;
-
-      if (error) {
-        console.error("Gagal memeriksa admin:", error.message);
-      }
-
-      setIsAdmin(!error && !!data);
-      setChecking(false);
-    }
-
-    setChecking(true);
-    checkAdmin();
-
-    return () => {
-      active = false;
-    };
-  }, [user]);
-
-  if (loading || checking) {
-    return <div>Memeriksa akses admin...</div>;
-  }
-
-  if (!user || !isAdmin) {
-    return (
-      <Navigate
-        to="/admin/auth"
-        replace
-        state={{ from: location }}
-      />
-    );
-}
-
-return <Outlet />
-}
-
 const Router: RouteObject[] = [
-
   {
     path: "/",
     element: <PublicLayout />,
@@ -100,13 +40,22 @@ const Router: RouteObject[] = [
   {
     path: "/admin",
     children: [
+      // Login: only for signed-out users. Signed-in admins are sent on.
       {
-        element: <AuthLayout />,
-        children: [{ path: "auth", element: <Login /> }],
+        element: <GuestOnly />,
+        children: [
+          {
+            element: <AuthLayout />,
+            children: [{ path: "auth", element: <Login /> }],
+          },
+        ],
       },
+
+      // Everything else under /admin requires an admin.
       {
-        element: <AdminGuard />,
-        children:[
+        element: <RequireAdmin />,
+        children: [
+          { index: true, element: <Navigate to="home" replace /> },
           {
             element: <DashboardLayout />,
             children: [
@@ -121,13 +70,12 @@ const Router: RouteObject[] = [
               },
             ],
           },
-        
         ],
       },
     ],
   },
-        
-      { path: "*", element: <NotFound /> },
+
+  { path: "*", element: <NotFound /> },
 ];
 
 const router = createBrowserRouter(Router);
