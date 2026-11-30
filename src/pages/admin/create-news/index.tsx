@@ -27,6 +27,10 @@ import { newsSchema, type NewsFormValues } from "@/schemas/news";
 import RichTextEditor from "@/components/rich-text-editor";
 import { NewsJsonPreview } from "./partials/json-preview";
 import { supabase } from "@/lib/utils";
+import {
+  removeUnusedContentImages,
+  uploadContentImage,
+} from "@/lib/news-images";
 
 const emptyDocument: JSONContent = {
   type: "doc",
@@ -43,6 +47,16 @@ const [existingImageUrl, setExistingImageUrl] = useState<string | null>(null);
 const [existingImagePath, setExistingImagePath] = useState<string | null>(null);
 const [existingDocumentPath, setExistingDocumentPath] = useState<string | null>(null);
 const [loadingNews, setLoadingNews] = useState(false);
+
+// Editor images for this article go to news/content/<contentFolder>/.
+// New article: a fresh id. Edit: replaced by the article's saved folder (if it has one).
+const [contentFolder, setContentFolder] = useState(() => crypto.randomUUID());
+const [imagesUploading, setImagesUploading] = useState(false);
+// TipTap reads its content only when it is created, so bump this key after
+// loading or resetting the form to recreate the editor with the new content.
+const [editorKey, setEditorKey] = useState(0);
+const remountEditor = () => setEditorKey((key) => key + 1);
+const uploadEditorImage = (file: File) => uploadContentImage(file, contentFolder);
 
   const form = useForm<NewsFormValues>({          // MENGATUR NILAI AWAL FORM                                                   // Saat halaman dibuka, semua kolom dimulai dalam keadaan kosong.
     resolver: zodResolver(newsSchema),            // Saat halaman dibuka, semua kolom dimulai dalam keadaan kosong.
@@ -95,9 +109,12 @@ const [loadingNews, setLoadingNews] = useState(false);
         thumbnail: undefined,
         content: parsedContent,
       });
+      remountEditor();
 
       setExistingImagePath(data.image_path);
       setExistingDocumentPath(data.document_path);
+      // Older articles have no folder yet; they keep the fresh one, saved on update.
+      if (data.content_folder) setContentFolder(data.content_folder);
 
       if (data.image_path) {                    // MENGAMBIL URL GAMBAR DARI STORAGE
         const imageUrl = supabase.storage
@@ -117,17 +134,8 @@ const [loadingNews, setLoadingNews] = useState(false);
     unknown
   > | null>(null);
 
+  // Access is enforced by RLS in the database; no admin check needed here.
   const onSubmit = async (data: NewsFormValues) => {
-    const { data: sessionData } = await supabase.auth.getSession();
-    const user = sessionData.session?.user;
-
-    console.log("User login:", user?.id);
-    console.log("Email login:", user?.email);
-
-    const { data: isAdmin, error: adminError } = await supabase.rpc("is_admin");
-    console.log("Admin review results:", isAdmin);
-    console.log("Admin check error:", adminError);
-    
     let imagePath: string | null = existingImagePath;
 
     if (data.thumbnail) {
@@ -169,7 +177,8 @@ const [loadingNews, setLoadingNews] = useState(false);
       description: data.description,
       image_path: imagePath,
       document_path: documentPath,
-      content: JSON.stringify(data.content),
+      content: data.content,
+      content_folder: contentFolder,
       status: "published",
     };
 
@@ -187,6 +196,9 @@ const [loadingNews, setLoadingNews] = useState(false);
       return;
     }
 
+    // Delete editor images that were inserted and later removed from the content.
+    await removeUnusedContentImages(contentFolder, data.content);
+
     setSubmittedData({
       title: data.title,
       description: data.description,
@@ -196,10 +208,14 @@ const [loadingNews, setLoadingNews] = useState(false);
 
     alert("News successfully saved");
     form.reset();
+    remountEditor();
+    // The next article written on this page gets its own image folder.
+    if (!isEditMode) setContentFolder(crypto.randomUUID());
   };
 
   const resetForm = () => {
     form.reset();
+    remountEditor();
     setSubmittedData(null);
   };
 
@@ -340,11 +356,14 @@ const [loadingNews, setLoadingNews] = useState(false);
                   <Field data-invalid={fieldState.invalid}>
                     <FieldLabel>Content</FieldLabel>
                     <RichTextEditor
+                      key={editorKey}
                       content={field.value ?? emptyDocument}
                       onChange={field.onChange}
                       onBlur={field.onBlur}
                       invalid={fieldState.invalid}
                       placeholder="Tell me what you're thinking..."
+                      onUploadImage={uploadEditorImage}
+                      onUploadingChange={setImagesUploading}
                     />
                     <FieldDescription>
                       Write the article body with headings, lists, links, and
@@ -367,9 +386,13 @@ const [loadingNews, setLoadingNews] = useState(false);
           <Button
             type="submit"
             form="news-form"
-            disabled={loadingNews}
+            disabled={loadingNews || imagesUploading || form.formState.isSubmitting}
           >
-            {loadingNews ? "Loading..." : "Publish Article"}
+            {loadingNews
+              ? "Loading..."
+              : imagesUploading
+                ? "Uploading images…"
+                : "Publish Article"}
           </Button>
         </CardFooter>
       </Card>

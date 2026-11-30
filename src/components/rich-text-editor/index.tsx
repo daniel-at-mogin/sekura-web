@@ -135,14 +135,15 @@ const RichTextEditor = ({
         try {
           const src = await onUploadImage(file);
           const image = { type: "image", attrs: { src, alt: file.name } };
-          const chain = editor.chain().focus();
 
-          if (pos === undefined) {
-            chain.setImage(image.attrs).run();
-          } else {
-            const safePos = Math.min(pos, editor.state.doc.content.size);
-            chain.insertContentAt(safePos, image).run();
-          }
+          // Insert *after* the current selection (not over it): a just-inserted
+          // image is selected, and replacing it would lose images when several
+          // are uploaded at once.
+          const at = Math.min(
+            pos ?? editor.state.selection.to,
+            editor.state.doc.content.size,
+          );
+          editor.chain().focus().insertContentAt(at, image).run();
         } catch (error) {
           const message =
             error instanceof Error ? error.message : "Upload failed.";
